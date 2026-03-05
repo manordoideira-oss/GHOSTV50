@@ -1,0 +1,290 @@
+-- ==========================================
+-- [ GHOST V50 FINAL | OMEGA BUNDLE (ALL IN ONE) ]
+-- ==========================================
+if not game:IsLoaded() then game.Loaded:Wait() end
+task.wait(1)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local VirtualUser = game:GetService("VirtualUser")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local LP = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LP:GetMouse()
+
+local Controls = nil
+pcall(function() Controls = require(LP:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls() end)
+
+local SafeGui = nil
+pcall(function() if gethui then SafeGui = gethui() elseif syn and syn.protect_gui then SafeGui = CoreGui; syn.protect_gui(SafeGui) else SafeGui = CoreGui end end)
+if not SafeGui then SafeGui = LP:WaitForChild("PlayerGui") end
+for _, v in pairs(SafeGui:GetChildren()) do if v.Name == "GhostV50_Final" then v:Destroy() end end
+
+local function Notify(title, text, time)
+    pcall(function() game.StarterGui:SetCore("SendNotification", {Title = title, Text = text, Duration = time or 5}) end)
+end
+
+-- ==========================================
+-- [ VARIÁVEIS GLOBAIS E STATES ]
+-- ==========================================
+local States = { 
+    Aimbot = false, MagicBullet = false, AutoShoot = false, NoReload = false, HitboxGigante = false,
+    AutoFarm = false, 
+    IsFlying = false, RealFly = false, InfJump = false, Spinbot = false, ClickTP = false,
+    Esp = false, SuperWallbang = false, Wallbang = false, Fullbright = false, ShowFOVCircle = false,
+    Spectating = false, GlueToBack = false,
+    AntiKick = false, AutoHopAdmin = false, AutoQuitAdmin = false, ChatPanic = false, KillAntiCheat = false,
+    ChatNotify = false
+}
+local Config = { 
+    BaseFlySpeed = 2.5, BaseVerticalSpeed = 2.0, GhostMultiplier = 1, 
+    AimSmoothness = 0.5, HitboxSize = 35, RealFlySpeed = 50, 
+    FOVRadius = 200 -- Tamanho inicial do Círculo
+}
+local GhostSpeeds = {1, 2, 5, 10, 15, 25}
+local SpeedIndex = 1
+local TargetPlayer = nil; local TargetIndex = 1; local CurrentAimbotTarget = nil
+local VerticalFactor = 0
+
+local FakeBody = Instance.new("Part"); FakeBody.Size = Vector3.new(1,1,1); FakeBody.Transparency = 1; FakeBody.Anchored = true; FakeBody.CanCollide = false
+local BodyVel = nil; local BodyGyr = nil
+local OldAmbient = Lighting.Ambient; local OldBrightness = Lighting.Brightness
+
+-- ==========================================
+-- [ INTERFACE HORIZONTAL PREMIUM ]
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui", SafeGui); ScreenGui.Name = "GhostV50_Final"; ScreenGui.ResetOnSpawn = false
+
+-- O Círculo de FOV na Tela
+local FOVCircle = Instance.new("Frame", ScreenGui)
+FOVCircle.AnchorPoint = Vector2.new(0.5, 0.5); FOVCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+FOVCircle.Size = UDim2.new(0, Config.FOVRadius, 0, Config.FOVRadius)
+FOVCircle.BackgroundTransparency = 1; FOVCircle.Visible = false
+Instance.new("UICorner", FOVCircle).CornerRadius = UDim.new(1, 0)
+local FOVStroke = Instance.new("UIStroke", FOVCircle); FOVStroke.Color = Color3.fromRGB(0, 255, 150); FOVStroke.Thickness = 1.5
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 500, 0, 270); MainFrame.Position = UDim2.new(0.5, -250, 0.5, -135)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20); MainFrame.BackgroundTransparency = 0.1
+MainFrame.Active = true; MainFrame.Draggable = true; MainFrame.ClipsDescendants = true
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(255, 0, 0); Instance.new("UIStroke", MainFrame).Thickness = 1.5
+
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, 30); TopBar.BackgroundColor3 = Color3.fromRGB(10, 10, 15); TopBar.BorderSizePixel = 0
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 8)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size = UDim2.new(1, -30, 1, 0); Title.Position = UDim2.new(0, 15, 0, 0); Title.BackgroundTransparency = 1
+Title.Text = "GHOST V50 | OMEGA BUNDLE"; Title.TextColor3 = Color3.fromRGB(255, 50, 50)
+Title.Font = Enum.Font.GothamBlack; Title.TextSize = 12; Title.TextXAlignment = Enum.TextXAlignment.Left
+
+local MinBtn = Instance.new("TextButton", TopBar)
+MinBtn.Size = UDim2.new(0, 30, 0, 30); MinBtn.Position = UDim2.new(1, -30, 0, 0); MinBtn.BackgroundTransparency = 1
+MinBtn.Text = "➖"; MinBtn.TextColor3 = Color3.new(1, 1, 1); MinBtn.Font = Enum.Font.Gotham; MinBtn.TextSize = 14
+
+local Sidebar = Instance.new("Frame", MainFrame)
+Sidebar.Size = UDim2.new(0, 130, 1, -30); Sidebar.Position = UDim2.new(0, 0, 0, 30)
+Sidebar.BackgroundColor3 = Color3.fromRGB(20, 20, 25); Sidebar.BorderSizePixel = 0
+local SideList = Instance.new("UIListLayout", Sidebar); SideList.Padding = UDim.new(0, 5); SideList.HorizontalAlignment = Enum.HorizontalAlignment.Center; Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 10)
+
+local Content = Instance.new("Frame", MainFrame)
+Content.Size = UDim2.new(1, -135, 1, -35); Content.Position = UDim2.new(0, 135, 0, 35)
+Content.BackgroundTransparency = 1
+
+local ChatInputBox = Instance.new("TextBox", Content)
+ChatInputBox.Size = UDim2.new(1, -55, 0, 30); ChatInputBox.Position = UDim2.new(0, 5, 1, -35)
+ChatInputBox.BackgroundColor3 = Color3.fromRGB(30, 30, 35); ChatInputBox.TextColor3 = Color3.new(1, 1, 1)
+ChatInputBox.Font = Enum.Font.GothamSemibold; ChatInputBox.TextSize = 11; ChatInputBox.PlaceholderText = " Digite aqui para o servidor..."
+ChatInputBox.TextXAlignment = Enum.TextXAlignment.Left; ChatInputBox.ClearTextOnFocus = false
+Instance.new("UICorner", ChatInputBox).CornerRadius = UDim.new(0, 6); Instance.new("UIPadding", ChatInputBox).PaddingLeft = UDim.new(0, 5)
+ChatInputBox.Visible = false
+
+local ChatSendBtn = Instance.new("TextButton", Content)
+ChatSendBtn.Size = UDim2.new(0, 45, 0, 30); ChatSendBtn.Position = UDim2.new(1, -45, 1, -35)
+ChatSendBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255); ChatSendBtn.Text = "▶"; ChatSendBtn.TextColor3 = Color3.new(1, 1, 1)
+ChatSendBtn.Font = Enum.Font.GothamBlack; ChatSendBtn.TextSize = 14; Instance.new("UICorner", ChatSendBtn).CornerRadius = UDim.new(0, 6)
+ChatSendBtn.Visible = false
+
+local Tabs = {}
+local function CreateTab(name, isFirst, isChat)
+    local Btn = Instance.new("TextButton", Sidebar)
+    Btn.Size = UDim2.new(0.9, 0, 0, 32); Btn.BackgroundColor3 = isFirst and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(25, 25, 30)
+    Btn.Text = name; Btn.TextColor3 = Color3.new(1,1,1); Btn.Font = Enum.Font.GothamBold; Btn.TextSize = 10
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+
+    local Frame = Instance.new("ScrollingFrame", Content)
+    Frame.Size = UDim2.new(1, 0, 1, 0); Frame.BackgroundTransparency = 1; Frame.ScrollBarThickness = 2; Frame.Visible = isFirst
+    
+    if isChat then
+        local List = Instance.new("UIListLayout", Frame)
+        List.Padding = UDim.new(0, 4); List.SortOrder = Enum.SortOrder.LayoutOrder
+        Instance.new("UIPadding", Frame).PaddingTop = UDim.new(0, 5); Instance.new("UIPadding", Frame).PaddingLeft = UDim.new(0, 10)
+    else
+        local Grid = Instance.new("UIGridLayout", Frame)
+        Grid.CellSize = UDim2.new(0, 165, 0, 35); Grid.CellPadding = UDim2.new(0, 8, 0, 8); Grid.SortOrder = Enum.SortOrder.LayoutOrder
+        Instance.new("UIPadding", Frame).PaddingTop = UDim.new(0, 5); Instance.new("UIPadding", Frame).PaddingLeft = UDim.new(0, 5)
+    end
+
+    table.insert(Tabs, {Btn = Btn, Frame = Frame})
+    Btn.MouseButton1Click:Connect(function()
+        for _, t in pairs(Tabs) do t.Frame.Visible = false; t.Btn.BackgroundColor3 = Color3.fromRGB(25, 25, 30) end
+        Frame.Visible = true; Btn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+        if isChat then
+            Frame.Size = UDim2.new(1, 0, 1, -40); ChatInputBox.Visible = true; ChatSendBtn.Visible = true
+        else
+            ChatInputBox.Visible = false; ChatSendBtn.Visible = false
+        end
+    end)
+    return Frame
+end
+
+local TabCombat  = CreateTab("⚔️ COMBATE", true, false)
+local TabMove    = CreateTab("🏃 MOVIMENTO", false, false)
+local TabVisual  = CreateTab("👁️ VISUAIS", false, false)
+local TabPlayers = CreateTab("👤 PLAYERS", false, false)
+local TabDefesa  = CreateTab("🛡️ DEFESA", false, false)
+local TabChat    = CreateTab("💬 CHAT ESPIÃO", false, true)
+
+-- ==========================================
+-- [ COMPONENTES DA UI ]
+-- ==========================================
+local function AddToggle(parent, text, varName, isGhost, customAction)
+    local Btn = Instance.new("TextButton", parent)
+    Btn.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+    Btn.Text = text .. ": OFF"; Btn.TextColor3 = Color3.new(1,1,1)
+    Btn.Font = Enum.Font.GothamBlack; Btn.TextSize = 10 
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+    
+    Btn.MouseButton1Click:Connect(function() 
+        if isGhost then return end 
+        States[varName] = not States[varName]
+        Btn.Text = text .. (States[varName] and ": ON" or ": OFF")
+        Btn.BackgroundColor3 = States[varName] and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(35, 35, 40) 
+        if customAction then customAction(States[varName]) end
+    end)
+    return Btn
+end
+
+local function AddButton(parent, text, color, action)
+    local Btn = Instance.new("TextButton", parent)
+    Btn.BackgroundColor3 = color; Btn.Text = text; Btn.TextColor3 = Color3.new(1,1,1)
+    Btn.Font = Enum.Font.GothamBlack; Btn.TextSize = 10 
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6); Btn.MouseButton1Click:Connect(action); return Btn
+end
+
+-- ⚔️ COMBATE 
+AddToggle(TabCombat, "Auto-Kill (Farm)", "AutoFarm")
+AddToggle(TabCombat, "Aimbot (Mira)", "Aimbot"); AddToggle(TabCombat, "Bala Mágica", "MagicBullet")
+AddToggle(TabCombat, "Auto Atirar", "AutoShoot"); AddToggle(TabCombat, "Hitbox Gigante", "HitboxGigante")
+AddToggle(TabCombat, "No Reload", "NoReload")
+_G.GodMode = false
+AddToggle(TabCombat, "God Mode (Seu Script)", "FakeGodName", false, function(isOn) _G.GodMode = isOn end)
+
+-- 👁️ VISUAIS (COM FOV CIRCLE)
+AddToggle(TabVisual, "Wall Vision (ESP)", "Esp"); AddToggle(TabVisual, "Limpar Mapa", "SuperWallbang")
+AddToggle(TabVisual, "Varar Paredes", "Wallbang"); AddToggle(TabVisual, "Visão Noturna", "Fullbright")
+AddToggle(TabVisual, "Mostrar Círculo FOV", "ShowFOVCircle", false, function(isOn) FOVCircle.Visible = isOn end)
+AddButton(TabVisual, "Aumentar Círculo (+)", Color3.fromRGB(0, 150, 0), function() 
+    Config.FOVRadius = math.min(Config.FOVRadius + 25, 600); FOVCircle.Size = UDim2.new(0, Config.FOVRadius, 0, Config.FOVRadius) 
+end)
+AddButton(TabVisual, "Diminuir Círculo (-)", Color3.fromRGB(150, 0, 0), function() 
+    Config.FOVRadius = math.max(Config.FOVRadius - 25, 50); FOVCircle.Size = UDim2.new(0, Config.FOVRadius, 0, Config.FOVRadius) 
+end)
+
+-- 🏃 MOVIMENTO 
+AddToggle(TabMove, "Teleporte ao Tocar", "ClickTP") 
+AddToggle(TabMove, "Pulo Infinito", "InfJump")
+AddToggle(TabMove, "Spinbot (Girar)", "Spinbot")
+
+local BtnGhost = AddToggle(TabMove, "Fantasma (Câmera)", "IsFlying", true)
+local BtnFly = AddToggle(TabMove, "Voar (Corpo)", "RealFly", true)
+
+local BtnTpCorpo = Instance.new("TextButton", TabMove); BtnTpCorpo.BackgroundColor3 = Color3.fromRGB(200, 100, 0); BtnTpCorpo.Text = "TP CORPO AQUI"; BtnTpCorpo.TextColor3 = Color3.new(1, 1, 1); BtnTpCorpo.Font = Enum.Font.GothamBlack; BtnTpCorpo.TextSize = 10; Instance.new("UICorner", BtnTpCorpo).CornerRadius = UDim.new(0, 6); BtnTpCorpo.Visible = false
+local BtnGhostSpeed = Instance.new("TextButton", TabMove); BtnGhostSpeed.BackgroundColor3 = Color3.fromRGB(0, 150, 255); BtnGhostSpeed.Text = "VELOCIDADE: 1X"; BtnGhostSpeed.TextColor3 = Color3.new(1, 1, 1); BtnGhostSpeed.Font = Enum.Font.GothamBlack; BtnGhostSpeed.TextSize = 10; Instance.new("UICorner", BtnGhostSpeed).CornerRadius = UDim.new(0, 6); BtnGhostSpeed.Visible = false
+BtnGhostSpeed.MouseButton1Click:Connect(function() SpeedIndex = SpeedIndex + 1; if SpeedIndex > #GhostSpeeds then SpeedIndex = 1 end; Config.GhostMultiplier = GhostSpeeds[SpeedIndex]; BtnGhostSpeed.Text = "VELOCIDADE: " .. Config.GhostMultiplier .. "X" end)
+BtnTpCorpo.MouseButton1Click:Connect(function() if States.IsFlying and FakeBody.Parent then local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") if r then r.CFrame = FakeBody.CFrame end end end)
+
+local UpBtn = Instance.new("TextButton", ScreenGui); UpBtn.Size = UDim2.new(0, 55, 0, 55); UpBtn.Position = UDim2.new(0.85, 0, 0.6, 0); UpBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50); UpBtn.Text = "⬆️"; UpBtn.TextSize = 24; Instance.new("UICorner", UpBtn).CornerRadius = UDim.new(1, 0); UpBtn.Visible = false
+local DownBtn = Instance.new("TextButton", ScreenGui); DownBtn.Size = UDim2.new(0, 55, 0, 55); DownBtn.Position = UDim2.new(0.85, 0, 0.75, 0); DownBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50); DownBtn.Text = "⬇️"; DownBtn.TextSize = 24; Instance.new("UICorner", DownBtn).CornerRadius = UDim.new(1, 0); DownBtn.Visible = false
+UpBtn.MouseButton1Down:Connect(function() VerticalFactor = 1 end); UpBtn.MouseButton1Up:Connect(function() VerticalFactor = 0 end)
+DownBtn.MouseButton1Down:Connect(function() VerticalFactor = -1 end); DownBtn.MouseButton1Up:Connect(function() VerticalFactor = 0 end)
+
+-- 👤 PLAYERS
+local PnlSelector = Instance.new("Frame", TabPlayers); PnlSelector.BackgroundColor3 = Color3.fromRGB(25, 25, 30); Instance.new("UICorner", PnlSelector).CornerRadius = UDim.new(0, 6)
+local PlayerNameLabel = Instance.new("TextLabel", PnlSelector); PlayerNameLabel.Size = UDim2.new(0.6, 0, 1, 0); PlayerNameLabel.Position = UDim2.new(0.2, 0, 0, 0); PlayerNameLabel.BackgroundTransparency = 1; PlayerNameLabel.Text = "Nenhum Player"; PlayerNameLabel.TextColor3 = Color3.fromRGB(0, 255, 100); PlayerNameLabel.Font = Enum.Font.GothamBlack; PlayerNameLabel.TextSize = 10
+local BtnPrev = Instance.new("TextButton", PnlSelector); BtnPrev.Size = UDim2.new(0.2, 0, 1, 0); BtnPrev.BackgroundTransparency = 1; BtnPrev.Text = "<"; BtnPrev.TextColor3 = Color3.new(1,1,1); BtnPrev.Font = Enum.Font.GothamBold
+local BtnNext = Instance.new("TextButton", PnlSelector); BtnNext.Size = UDim2.new(0.2, 0, 1, 0); BtnNext.Position = UDim2.new(0.8, 0, 0, 0); BtnNext.BackgroundTransparency = 1; BtnNext.Text = ">"; BtnNext.TextColor3 = Color3.new(1,1,1); BtnNext.Font = Enum.Font.GothamBold
+local function UpdatePlayer() local list = {} for _, p in pairs(Players:GetPlayers()) do if p ~= LP then table.insert(list, p) end end; if #list == 0 then TargetPlayer = nil; PlayerNameLabel.Text = "Ninguém na sala"; return end; if TargetIndex > #list then TargetIndex = 1 end; if TargetIndex < 1 then TargetIndex = #list end; TargetPlayer = list[TargetIndex]; PlayerNameLabel.Text = string.sub(TargetPlayer.DisplayName, 1, 14) end
+BtnNext.MouseButton1Click:Connect(function() TargetIndex = TargetIndex + 1; UpdatePlayer() end); BtnPrev.MouseButton1Click:Connect(function() TargetIndex = TargetIndex - 1; UpdatePlayer() end); task.spawn(function() while task.wait(2) do UpdatePlayer() end end)
+
+AddToggle(TabPlayers, "Espiar (Telar)", "Spectating"); AddToggle(TabPlayers, "Colar nas Costas", "GlueToBack")
+AddButton(TabPlayers, "TP NO ALVO", Color3.fromRGB(200, 100, 0), function() if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") and LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") then LP.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, -3) end end)
+
+-- 🛡️ DEFESA
+AddToggle(TabDefesa, "Notificar Chat na Tela", "ChatNotify")
+AddToggle(TabDefesa, "Block Kick Local", "AntiKick")
+AddToggle(TabDefesa, "Chat Panic (Avisos)", "ChatPanic")
+AddToggle(TabDefesa, "Matar Anti-Cheat", "KillAntiCheat")
+AddButton(TabDefesa, "🚨 BOTÃO DO PÂNICO", Color3.fromRGB(200, 0, 0), function() LP:Kick("FUGA DE SEGURANÇA ATIVADA!") end)
+
+-- ==========================================
+-- [ CHAT ESPIÃO / VIP ]
+-- ==========================================
+local function AdicionarLogChat(NomeJogador, Mensagem)
+    local txt = Instance.new("TextLabel", TabChat)
+    txt.BackgroundTransparency = 1; txt.Size = UDim2.new(1, -20, 0, 0); txt.AutomaticSize = Enum.AutomaticSize.Y
+    txt.Font = Enum.Font.GothamSemibold; txt.TextSize = 12; txt.TextWrapped = true; txt.TextXAlignment = Enum.TextXAlignment.Left
+    local corNome = (NomeJogador == LP.Name or NomeJogador == LP.DisplayName) and "#00ff7f" or "#00c8ff"
+    txt.RichText = true; txt.Text = "<font color='"..corNome.."'>[" .. NomeJogador .. "]</font>: " .. Mensagem
+    
+    local msgCount = 0
+    for _, v in pairs(TabChat:GetChildren()) do if v:IsA("TextLabel") then msgCount = msgCount + 1 end end
+    if msgCount > 40 then for _, v in pairs(TabChat:GetChildren()) do if v:IsA("TextLabel") then v:Destroy(); break end end end
+    TabChat.CanvasPosition = Vector2.new(0, 99999)
+end
+local function RegistrarChat(p)
+    p.Chatted:Connect(function(msg)
+        AdicionarLogChat(p.Name, msg)
+        if States.ChatNotify and p ~= LP then Notify("Mensagem de " .. p.Name, msg, 4) end
+        if States.ChatPanic then local str = string.lower(msg); if string.find(str, "hack") or string.find(str, "report") then Notify("🚨 ALERTA 🚨", p.Name .. " falou de HACKER!", 6) end end
+    end)
+end
+for _, p in pairs(Players:GetPlayers()) do RegistrarChat(p) end; Players.PlayerAdded:Connect(RegistrarChat)
+
+local function EnviarMensagemServidor(texto)
+    if texto == "" or not texto then return end
+    pcall(function()
+        local tcs = game:GetService("TextChatService")
+        local req = game:GetService("ReplicatedStorage"):FindFirstChild("DefaultChatSystemChatEvents")
+        if tcs and tcs.ChatVersion == Enum.ChatVersion.TextChatService then tcs.TextChannels.RBXGeneral:SendAsync(texto)
+        elseif req then req.SayMessageRequest:FireServer(texto, "All") end
+    end)
+end
+ChatSendBtn.MouseButton1Click:Connect(function() EnviarMensagemServidor(ChatInputBox.Text); ChatInputBox.Text = "" end)
+ChatInputBox.FocusLost:Connect(function(enterPressed) if enterPressed then EnviarMensagemServidor(ChatInputBox.Text); ChatInputBox.Text = "" end end)
+
+-- ==========================================
+-- [ EVENTOS GERAIS E HOOKS ]
+-- ==========================================
+Mouse.Button1Down:Connect(function()
+    if States.ClickTP and LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") then
+        if Mouse.Target then LP.Character.HumanoidRootPart.CFrame = CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0)) end
+    end
+end)
+
+LP.Idled:Connect(function() VirtualUser:Button2Down(Vector2.new(0,0), Camera.CFrame); task.wait(1); VirtualUser:Button2Up(Vector2.new(0,0), Camera.CFrame) end)
+UserInputService.JumpRequest:Connect(function() if States.InfJump and LP.Character and LP.Character:FindFirstChild("Humanoid") then LP.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping") end end)
+
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+    local method = getnamecallmethod(); local args = {...}
+    if States.AntiKick and (method == "Kick" or method == "kick") and self == LP then return end
+    if States.MagicBullet and CurrentAimbotTarget and not checkcaller() then
+        if method == "Raycast" or method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" then
+            if typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then args[1] = CurrentAimbotTarget.Position - (args[2].Unit * 2); return oldNamecall(self, unpack(args))
+            elseif typeof(args[1]) == "Ray" then args[1] = Ray.new(CurrentAimbotTarget.Position - (args[1].Direction.Unit * 2), args[1].Direction); return oldNamec
